@@ -1,5 +1,6 @@
 import os
 import re
+import tema
 import sys
 import subprocess
 import tkinter as tk
@@ -47,10 +48,11 @@ def ejecutar_fase(fase, archivo):
 def marcar_errores(editor, errores):
     """errores: lista de (fila, columna, largo). largo=None -> se calcula con la palabra bajo la marca.
     Pasa una lista vacía para limpiar las marcas."""
+    P = tema.paleta()
     try:
-        editor.tag_config("err_marca", underline=True, underlinefg="#FF5555", background="#4A2A2A")
+        editor.tag_config("err_marca", underline=True, underlinefg=P["error"], background=P["error_fondo"])
     except tk.TclError:
-        editor.tag_config("err_marca", underline=True, foreground="#FF5555", background="#4A2A2A")
+        editor.tag_config("err_marca", underline=True, foreground=P["error"], background=P["error_fondo"])
     editor.tag_remove("err_marca", "1.0", "end")
 
     for fila, col, largo in errores:
@@ -65,6 +67,39 @@ def marcar_errores(editor, errores):
             largo = len(m.group(0)) if m else 1
         editor.tag_add("err_marca", ini, f"{fila}.{col - 1 + largo}")
     editor.tag_raise("err_marca")
+
+
+def _categoria(nodo):
+    """Clasifica el nodo para pintarlo de un color según su papel en el árbol."""
+    t = str(nodo.tipo)
+    if (getattr(nodo, 'tiene_error', False) or getattr(nodo, 'data_type', None) == 'error'
+            or t in ("ERROR_SINTACTICO", "Errores_Sintacticos") or t.startswith("Token_Omitido")):
+        return "err"
+    if t.startswith(("Decl_Variable", "id:")):
+        return "decl"
+    if t.startswith(("Nodo_Asignar", "Nodo_Modificar", "Stream_")):
+        return "sent"
+    if t.startswith(("Sentencia_", "Rama_", "Bloque_", "Cuerpo_Ciclo")):
+        return "control"
+    if t.startswith("Op_"):
+        return "op"
+    if t.startswith("Literal"):
+        return "lit"
+    if t.startswith(("Id_Token", "Destino_id")):
+        return "ident"
+    return "estructura"
+
+
+def _configurar_etiquetas_arbol(arbol):
+    """Colores del árbol (tomados del tema activo)."""
+    P = tema.paleta()
+    colores = {"err": P["error"], "decl": P["ok"], "sent": P["texto"], "control": P["acento"],
+               "op": P["aviso"], "lit": P["num"], "ident": P["ident"], "estructura": P["texto_suave"]}
+    for nombre, color in colores.items():
+        try:
+            arbol.tag_configure(nombre, foreground=color)
+        except Exception:
+            pass
 
 
 def _atributos(nodo):
@@ -89,8 +124,9 @@ def analisis_lexico(editor, tabla, consola):
         tabla.delete(i)
     consola.delete("1.0", "end")
 
+    tema.configurar_etiquetas_codigo(tabla, tema.paleta())
     for t in tokens_validos:
-        tabla.insert('', 'end', values=(t['tipo'], t['valor'], t['linea']))
+        tabla.insert('', 'end', values=(t['tipo'], t['valor'], t['linea']), tags=(t['color'],))
 
     marcas = []
     for t in tokens_con_errores:
@@ -137,10 +173,7 @@ def analisis_sintactico(editor, tree_sintactico, consola_errores_sintacticos):
     # 4. Dibujar el AST en el Treeview (con la columna Fila:Col)
     for item in tree_sintactico.get_children():
         tree_sintactico.delete(item)
-    try:
-        tree_sintactico.tag_configure("err", foreground="#FF5555")
-    except Exception:
-        pass
+    _configurar_etiquetas_arbol(tree_sintactico)
 
     def renderizar_nodo_treeview(nodo_ast, padre_id=""):
         if not nodo_ast:
@@ -148,7 +181,7 @@ def analisis_sintactico(editor, tree_sintactico, consola_errores_sintacticos):
         texto_nodo = nodo_ast.tipo
         if nodo_ast.valor:
             texto_nodo += f" : '{nodo_ast.valor}'"
-        etiquetas = ("err",) if nodo_ast.tipo == "ERROR_SINTACTICO" else ()
+        etiquetas = (_categoria(nodo_ast),)
         nuevo_id = tree_sintactico.insert(padre_id, "end", text=texto_nodo, values=(_posicion(nodo_ast),),
                                           open=True, tags=etiquetas)
         for hijo in nodo_ast.hijos:
@@ -186,14 +219,9 @@ def analisis_semantico(editor, tree_ast_widget, tabla_simbolos_widget, consola_e
     raiz_ast = parser.parsear()
     completar_posiciones(raiz_ast)
 
-    # Si hay errores sintácticos o el AST está vacío, detener (y marcarlos en el editor)
-    if parser.errores or not raiz_ast:
-        marcar_errores(editor, [(e['linea'], e['col'], None) for e in parser.errores])
-        detalle = "\n".join(e['msg'] for e in parser.errores[:5]) or "El programa está vacío."
-        messagebox.showerror(
-            "Error Sintáctico",
-            "Debes corregir los errores sintácticos antes de realizar el análisis semántico.\n\n" + detalle
-        )
+    # Solo se detiene si no hay nada que analizar; con errores el árbol se muestra completo y los errores se marcan
+    if not raiz_ast:
+        messagebox.showerror("Análisis Semántico", "El programa está vacío.")
         return
 
     # 4. Ejecutar el Analizador Semántico
@@ -205,40 +233,56 @@ def analisis_semantico(editor, tree_ast_widget, tabla_simbolos_widget, consola_e
         consola_traza.insert("end", "RECORRIDO DEL AST Y USO DE LA TABLA DE SÍMBOLOS   ([fila:columna] fase detalle)\n", "titulo")
         consola_traza.insert("end", "Declaración → INSERTAR | Uso → BUSCAR | Expresión → PROPAGAR tipo y valor | Asignación → COMPARAR tipos\n", "titulo")
         consola_traza.insert("end", "Atributos:  H = HEREDADO (baja del padre o de la tabla de símbolos)   S = SINTETIZADO (sube desde los hijos)\n\n", "titulo")
+        if parser.errores:
+            consola_traza.insert("end", f"AVISO: el programa tiene {len(parser.errores)} error(es) sintáctico(s); "
+                                        "el árbol se muestra completo con los errores marcados en rojo.\n\n", "error")
         for linea_traza in analizador.trace:
             etiqueta = "error" if "ERROR" in linea_traza else ("decl" if "DECLARACIÓN" in linea_traza else "normal")
             consola_traza.insert("end", linea_traza + "\n", etiqueta)
 
-    # 5. Mostrar Errores Semánticos en el Treeview de errores
-    if errores_semanticos:
-        for err_msg in errores_semanticos:
-            m = re.search(r"\[Línea (\d+)(?:, Col (\d+))?\]", err_msg)
-            linea = m.group(1) if m else "-"
-            col = m.group(2) if (m and m.group(2)) else "-"
-            consola_errores_widget.insert("", "end", values=(linea, col, "Semántico", err_msg))
-        messagebox.showwarning("Análisis Semántico", f"Se encontraron {len(errores_semanticos)} errores semánticos.")
-    else:
-        messagebox.showinfo("Análisis Semántico", "Análisis semántico completado con éxito sin errores.")
+    # 5. Mostrar los errores (sintácticos y semánticos) en el Treeview de errores
+    for e in parser.errores:
+        consola_errores_widget.insert("", "end", values=(e['linea'], e['col'], "Sintáctico", e['msg']))
+    for err_msg in errores_semanticos:
+        m = re.search(r"\[Línea (\d+)(?:, Col (\d+))?\]", err_msg)
+        linea = m.group(1) if m else "-"
+        col = m.group(2) if (m and m.group(2)) else "-"
+        consola_errores_widget.insert("", "end", values=(linea, col, "Semántico", err_msg))
+
+    total = len(parser.errores) + len(errores_semanticos)
+    # if total:
+    #     messagebox.showwarning(
+    #         "Análisis Semántico",
+    #         f"Se encontraron {len(parser.errores)} error(es) sintáctico(s) y {len(errores_semanticos)} semántico(s).\n"
+    #        )
+    # else:
+    #     messagebox.showinfo("Análisis Semántico", "Análisis semántico completado con éxito sin errores.")
 
     # 5.1 Marcas rojas en el editor, en la posición exacta de cada error
-    marcar_errores(editor, [(e['linea'], e['col'], e['largo']) for e in analizador.error_info if e['col']])
+    marcar_errores(editor,
+                   [(e['linea'], e['col'], None) for e in parser.errores]
+                   + [(e['linea'], e['col'], e['largo']) for e in analizador.error_info if e['col']])
 
-    # 6. Llenar la Tabla de Símbolos en la GUI (con el último valor conocido)
+    # 6. Llenar la Tabla de Símbolos en la GUI
     if tabla_simbolos_widget and tabla_simbolos:
-        for sym in tabla_simbolos.get_all_symbols():
+        simbolos = tabla_simbolos.get_all_symbols()
+        for sym in simbolos:
             tabla_simbolos_widget.insert("", "end", values=(
                 sym.name,
                 sym.data_type,
-                sym.line,
                 sym.offset,
-                sym.value_text
+                sym.line
             ))
+        # La columna de líneas se ensancha para mostrar TODAS las líneas donde aparece cada identificador
+        if simbolos:
+            ancho = max(len(sym.line) for sym in simbolos) * 8 + 30
+            try:
+                tabla_simbolos_widget.column("Línea", width=max(200, ancho), stretch=False)
+            except Exception:
+                pass
 
     # 7. Renderizar el AST Anotado: columnas Tipo, Valor y Fila:Col
-    try:
-        tree_ast_widget.tag_configure("err", foreground="#FF5555")
-    except Exception:
-        pass
+    _configurar_etiquetas_arbol(tree_ast_widget)
 
     def renderizar_ast_anotado(nodo, padre_id=""):
         if not nodo:
@@ -247,8 +291,10 @@ def analisis_semantico(editor, tree_ast_widget, tabla_simbolos_widget, consola_e
         if nodo.value is not None and nodo.value != "":
             texto_nodo += f" : '{nodo.value}'"
         tipo = nodo.data_type or ""
+        if getattr(nodo, 'coerce_a', None):
+            tipo += f" → {nodo.coerce_a}"        # coerción implícita, ej. "int → float"
         valor = formatear_valor(nodo.valor_calc)
-        etiquetas = ("err",) if (nodo.tiene_error or tipo == 'error') else ()
+        etiquetas = (_categoria(nodo),)
 
         nuevo_id = tree_ast_widget.insert(padre_id, "end", text=texto_nodo,
                                           values=(tipo, valor, _atributos(nodo), _posicion(nodo)),

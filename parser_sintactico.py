@@ -40,18 +40,32 @@ class AnalizadorSintactico:
             }
         else:
             info_err = {'linea': 'EOF', 'col': 'EOF', 'msg': f"Error Sintactico al final del archivo: {mensaje}"}
+        info_err['detalle'] = mensaje
+        info_err['omitidos'] = []      # tokens que se saltó el parser para recuperarse
         self.errores.append(info_err)
         
         while self.token_actual and self.token_actual['valor'] not in [';', '}', 'end']:
-            self.avanzar()
-            
-        if self.token_actual and self.token_actual['valor'] == ';':
+            info_err['omitidos'].append((self.token_actual['valor'], self.token_actual['linea'], self.token_actual['col']))
             self.avanzar()
 
-    # --- REGLAS GRAMATICALES ---
+        if self.token_actual and self.token_actual['valor'] == ';':
+            info_err['omitidos'].append((';', self.token_actual['linea'], self.token_actual['col']))
+            self.avanzar()
 
     def parsear(self):
-        return self.programa()
+        raiz = self.programa()
+        # Los errores también aparecen en el árbol (en rojo), junto con los tokens que se omitieron
+        if self.errores and raiz is not None:
+            grupo = NodoAST("Errores_Sintacticos")
+            for e in self.errores:
+                lin = e['linea'] if isinstance(e['linea'], int) else 1
+                col = e['col'] if isinstance(e['col'], int) else None
+                nodo_err = NodoAST("ERROR_SINTACTICO", e.get('detalle', ''), lin, col)
+                for (valor, l, c) in e.get('omitidos', []):
+                    nodo_err.agregar_hijo(NodoAST(f"Token_Omitido: {valor}", None, l, c))
+                grupo.agregar_hijo(nodo_err)
+            raiz.agregar_hijo(grupo)
+        return raiz
 
     def programa(self):
         nodo = NodoAST("Raiz_Programa", None, *((self.token_actual['linea'], self.token_actual['col']) if self.token_actual else (1, 1)))

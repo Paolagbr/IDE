@@ -22,23 +22,24 @@ consola_errores_lexicos = None
 #VENTANDA
 root = tk.Tk()
 root.title("Editor de Código")
-root.geometry("1200x800") 
+root.geometry("1280x820")
 
-COLOR_FONDO =  "#2E3440"
-COLOR_EDITOR = "#3B4252"
-COLOR_TEXTO =  "#ECEFF4"
-COLOR_BARRA =  "#88C0D0"
-COLOR_HIGHLIGHT = "#434C5E"
+import tema
+import indentacion
+P = tema.paleta()         
+
+COLOR_FONDO = P["fondo"]
+COLOR_EDITOR = P["superficie"]        
+COLOR_TEXTO = P["texto"]
+COLOR_BARRA = P["acento"]
+COLOR_HIGHLIGHT = P["linea_activa"]
 
 root.configure(bg=COLOR_FONDO)
-FUENTE_SISTEMA = ('Segoe UI', 9)
+FUENTE_SISTEMA = ('Segoe UI', 10)
 FUENTE_EDITOR = ('Consolas', 11)
 
 estilo = ttk.Style()
-estilo.theme_use('default')
-estilo.configure("TNotebook", background=COLOR_FONDO, borderwidth=0)
-estilo.configure("TNotebook.Tab", background=COLOR_BARRA, foreground=COLOR_FONDO, padding=[12, 4], font=FUENTE_SISTEMA)
-estilo.map("TNotebook.Tab", background=[("selected", COLOR_EDITOR)], foreground=[("selected", COLOR_TEXTO)])
+tema.aplicar_estilos_ttk(estilo, P, FUENTE_SISTEMA)
 
 #Funcion de abrir archivos
 def abrir_archivo_flujo():
@@ -59,11 +60,15 @@ def abrir_archivo_flujo():
 directorio_actual = os.path.dirname(__file__)
 ruta_iconos = os.path.join(directorio_actual, "iconos")
 
-def cargar_icono(nombre, size=(20, 20)):
+def cargar_icono(nombre, size=(20, 20), tinte=None):
     ruta = os.path.join(ruta_iconos, nombre)
     try:
-        imagen = Image.open(ruta)
+        imagen = Image.open(ruta).convert("RGBA")
         imagen = imagen.resize(size, Image.Resampling.LANCZOS)
+        if tinte:   # pinta el icono de otro color conservando su forma
+            color = Image.new("RGBA", size, tinte)
+            color.putalpha(imagen.getchannel("A"))
+            imagen = color
         return ImageTk.PhotoImage(imagen)
     except: return None
 
@@ -80,6 +85,7 @@ img_resultado = cargar_icono("resultado.png")
 img_archivos = cargar_icono("archivos.png")
 img_salir = cargar_icono("salir.png")
 img_guardarComo = cargar_icono("guardarComo.png")
+img_play_principal = cargar_icono("play.png", tinte=P["acento_boton_texto"])   
 # ==========================================
 # 3. LÓGICA DE PESTAÑAS Y ARCHIVOS
 # ==========================================
@@ -201,32 +207,30 @@ def cerrar_pestana_actual(index=None):
     except tk.TclError:
         pass
 def agregar_pestana(nombre="Nuevo", contenido="", ruta=None):
-    frame_pestana = tk.Frame(notebook_editor, bg=COLOR_EDITOR)
-    editor_container = tk.Frame(frame_pestana, bg=COLOR_EDITOR)
+    frame_pestana = tk.Frame(notebook_editor, bg=P["editor"])
+    editor_container = tk.Frame(frame_pestana, bg=P["editor"])
     editor_container.pack(fill=tk.BOTH, expand=True)
     
     frame_pestana.ruta_archivo = ruta
 
     # 1. Widget de números de línea
-    line_numbers = tk.Text(editor_container, width=4, padx=5, takefocus=0, border=0, 
-                           bg="#2E3440", fg="#D8DEE9", state="disabled", font=FUENTE_EDITOR)
+    line_numbers = tk.Text(editor_container, width=4, padx=8, takefocus=0, border=0,
+                           bg=P["gutter"], fg=P["texto_suave"], state="disabled", font=FUENTE_EDITOR,
+                           highlightthickness=0, spacing1=2, spacing3=2)
     line_numbers.pack(side=tk.LEFT, fill=tk.Y)
 
     # 2. Widget del editor de texto
     editor_text = tk.Text(editor_container, undo=True, wrap="none",
-                          bg=COLOR_EDITOR, 
-                          fg=COLOR_TEXTO, insertbackground="white",
-                          borderwidth=0, font=FUENTE_EDITOR)
+                          bg=P["editor"], fg=P["texto"], insertbackground=P["acento"],
+                          insertwidth=2, selectbackground=P["seleccion"], selectforeground=P["texto"],
+                          inactiveselectbackground=P["seleccion"],
+                          borderwidth=0, highlightthickness=0, padx=10, spacing1=2, spacing3=2,
+                          font=FUENTE_EDITOR)
     editor_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
     editor_text.insert("1.0", contenido)
     # Colores para cada tokens.
-    editor_text.tag_configure("color1", foreground="#D08770") # Números (Naranja)
-    editor_text.tag_configure("color2", foreground="#8FBCBB") # Identificadores (Cian claro)
-    editor_text.tag_configure("color3", foreground="#34383F") # Comentarios (Gris/Oculto)
-    editor_text.tag_configure("color4", foreground="#B48EAD") # Reservadas (Púrpura)
-    editor_text.tag_configure("color5", foreground="#A3EA65") # Aritméticos (Verde)
-    editor_text.tag_configure("color6", foreground="#89B9EA") # Lógicos/Relacionales (Azul)
-    editor_text.tag_configure("red",    foreground="#E72438") # Errores (Rojo)
+    tema.configurar_etiquetas_codigo(editor_text, P)    # un color para cada cosa (ver tema.py)
+    editor_text.tag_configure("color3", font=(FUENTE_EDITOR[0], FUENTE_EDITOR[1], "italic"))   # comentarios en cursiva
     # Referencias necesarias para funciones externas
     frame_pestana.editor_text = editor_text
     frame_pestana.line_numbers = line_numbers
@@ -244,7 +248,7 @@ def agregar_pestana(nombre="Nuevo", contenido="", ruta=None):
         actualizar_todo_local(editor_text, line_numbers)
 
     # Configuración de Scrollbar
-    scrollbar = tk.Scrollbar(editor_container, command=sincronizar_vistas)
+    scrollbar = ttk.Scrollbar(editor_container, command=sincronizar_vistas)
     scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
     editor_text.config(yscrollcommand=al_hacer_scroll)
 
@@ -259,7 +263,7 @@ def agregar_pestana(nombre="Nuevo", contenido="", ruta=None):
         for item in tabla_tokens.get_children():
             tabla_tokens.delete(item)
         for t in tokens:
-            tabla_tokens.insert('', tk.END, values=(t['tipo'], t['valor'], t['linea']))
+            tabla_tokens.insert('', tk.END, values=(t['tipo'], t['valor'], t['linea']), tags=(t['color'],))
     def ejecutar_resaltado_rapido(editor):
         editor.tag_remove("err_marca", "1.0", tk.END)
         from scanner import Scanner
@@ -289,6 +293,25 @@ def agregar_pestana(nombre="Nuevo", contenido="", ruta=None):
     
     estados_modificados[notebook_editor.select()] = False
     actualizar_todo_local(editor_text, line_numbers)
+
+    # Al abrir un archivo (o pegar texto) también se pintan los colores, no solo al teclear
+    editor_text.bind("<<Paste>>", lambda e: root.after(30, lambda: ejecutar_resaltado_rapido(editor_text)), add="+")
+
+    # Sangría automática (como en los IDE tradicionales)
+    editor_text.bind("<Return>", lambda e: indentacion.enter(editor_text))
+    editor_text.bind("<KP_Enter>", lambda e: indentacion.enter(editor_text))
+    editor_text.bind("<Tab>", lambda e: indentacion.tab(editor_text))
+    editor_text.bind("<Shift-Tab>", lambda e: indentacion.shift_tab(editor_text))
+    try:
+        editor_text.bind("<ISO_Left_Tab>", lambda e: indentacion.shift_tab(editor_text))
+    except tk.TclError:
+        pass
+    # Al terminar de escribir  }  end  else  until  la línea se alinea sola
+    editor_text.bind("<KeyRelease>",
+                     lambda e: indentacion.reducir_si_corresponde(editor_text) if e.char in ("}", "d", "e", "l") else None,
+                     add="+")
+
+    ejecutar_resaltado_rapido(editor_text)
 # ==========================================
 # 3.1 PUENTE ENTRE LOS BOTONES Y FunCompilacion
 #     (le pasan a cada fase el editor / la ruta de la pestaña activa)
@@ -350,85 +373,157 @@ def lanzar_fase(fase):
         FunCompilacion.ejecutar_fase(fase, obtener_ruta_actual())
 
 # ==========================================
-# 4. MENÚS Y BARRA SUPERIOR (TU DISEÑO)
+# 4. (el diseño de menús y barras está justo debajo)
 # ==========================================
-barra_superior = tk.Frame(root, bg=COLOR_BARRA, height=40)
+# ==========================================
+# 4. MENÚS Y BARRAS (DISEÑO MODERNO)
+# ==========================================
+class Tooltip:
+    """Globito de ayuda para los botones que solo tienen icono."""
+    def __init__(self, widget, texto):
+        self.widget, self.texto, self.ventana = widget, texto, None
+        widget.bind("<Enter>", self.mostrar, add="+")
+        widget.bind("<Leave>", self.ocultar, add="+")
+        widget.bind("<ButtonPress>", self.ocultar, add="+")
+
+    def mostrar(self, _evento=None):
+        if self.ventana or not self.texto:
+            return
+        x = self.widget.winfo_rootx() + 4
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self.ventana = tk.Toplevel(self.widget)
+        self.ventana.wm_overrideredirect(True)
+        self.ventana.wm_geometry(f"+{x}+{y}")
+        tk.Label(self.ventana, text=self.texto, bg=P["elevado"], fg=P["texto"], font=FUENTE_SISTEMA,
+                 padx=8, pady=3, bd=0, highlightthickness=1, highlightbackground=P["neon"]).pack()
+
+    def ocultar(self, _evento=None):
+        if self.ventana:
+            self.ventana.destroy()
+            self.ventana = None
+
+
+def aplicar_hover(boton, normal, hover):
+    boton.bind("<Enter>", lambda e: boton.config(bg=hover), add="+")
+    boton.bind("<Leave>", lambda e: boton.config(bg=normal), add="+")
+
+
+def crear_boton(parent, texto, icono, comando, ayuda=None, principal=False):
+    """Botón plano con hover. principal=True lo pinta con el color de acento."""
+    if principal:
+        normal, hover, fg = P["acento_boton"], P["acento_boton_hover"], P["acento_boton_texto"]
+    else:
+        normal, hover, fg = P["superficie"], P["elevado"], P["texto"]
+    boton = tk.Button(parent, text=(" " + texto) if texto else "", image=icono, compound=tk.LEFT,
+                      command=comando, bg=normal, fg=fg, activebackground=hover, activeforeground=fg,
+                      relief=tk.FLAT, bd=0, highlightthickness=0, padx=14 if texto else 9, pady=6,
+                      cursor="hand2", font=FUENTE_SISTEMA)
+    aplicar_hover(boton, normal, hover)
+    if ayuda:
+        Tooltip(boton, ayuda)
+    return boton
+
+
+def crear_separador(parent):
+    tk.Frame(parent, width=1, bg=P["borde"]).pack(side=tk.LEFT, fill=tk.Y, padx=10, pady=11)
+
+
+def crear_menu_btn(texto):
+    boton = tk.Menubutton(barra_superior, text=texto, bg=P["fondo"], fg=P["texto"],
+                          activebackground=P["elevado"], activeforeground=P["texto"],
+                          relief=tk.FLAT, bd=0, highlightthickness=0, padx=14, pady=7,
+                          font=FUENTE_SISTEMA, cursor="hand2")
+    boton.pack(side=tk.LEFT)
+    return boton
+
+
+def crear_menu(boton):
+    return Menu(boton, tearoff=0, bg=P["superficie"], fg=P["texto"],
+                activebackground=P["seleccion"], activeforeground=P["texto"],
+                activeborderwidth=0, bd=0, relief=tk.FLAT, font=FUENTE_SISTEMA)
+
+
+# ---- Fila 1: marca + menús ----
+barra_superior = tk.Frame(root, bg=P["fondo"], height=38)
 barra_superior.pack(side=tk.TOP, fill=tk.X)
 barra_superior.pack_propagate(False)
 
+tk.Label(barra_superior, text="◆  Compilador", bg=P["fondo"], fg=P["acento"],
+         font=('Segoe UI Semibold', 11)).pack(side=tk.LEFT, padx=(16, 14))
+
 # Menu Archivo
-archivo_btn = tk.Menubutton(barra_superior, text="Archivo", image=img_archivos, compound=tk.LEFT, bg=COLOR_BARRA, relief=tk.FLAT, font=FUENTE_SISTEMA)
-archivo_menu = Menu(archivo_btn, tearoff=0, bg=COLOR_FONDO, fg=COLOR_TEXTO)
+archivo_btn = crear_menu_btn("Archivo")
+archivo_menu = crear_menu(archivo_btn)
 archivo_menu.add_command(label=" Nuevo", image=img_nuevo, compound=tk.LEFT, command=lambda: agregar_pestana())
 archivo_menu.add_command(label=" Abrir", image=img_abrir, compound=tk.LEFT, command=abrir_archivo_flujo)
-archivo_menu.add_command(label=" Guardar", image=img_guardar, compound=tk.LEFT, 
+archivo_menu.add_command(label=" Guardar", image=img_guardar, compound=tk.LEFT,
                          command=guardar_simple)
-archivo_menu.add_command(label=" Guardar como...", image=img_guardarComo, compound=tk.LEFT, 
+archivo_menu.add_command(label=" Guardar como...", image=img_guardarComo, compound=tk.LEFT,
                          command=guardar_como)
 archivo_menu.add_separator()
 archivo_menu.add_command(label=" Cerrar", image=img_salir, compound=tk.LEFT, command=cerrar_pestana_actual)
 archivo_menu.add_command(label=" Salir", image=img_salir, compound=tk.LEFT, command=root.quit)
 archivo_btn.config(menu=archivo_menu)
-archivo_btn.pack(side=tk.LEFT, padx=5)
 
 # Menu Compilar
-compilar_btn = tk.Menubutton(barra_superior, text="Compilar", bg=COLOR_BARRA, relief=tk.FLAT, font=FUENTE_SISTEMA)
-compilar_menu = Menu(compilar_btn, tearoff=0, bg=COLOR_FONDO, fg=COLOR_TEXTO)
+compilar_btn = crear_menu_btn("Compilar")
+compilar_menu = crear_menu(compilar_btn)
 compilar_menu.add_command(label=" Análisis Léxico", image=img_lexico, compound=tk.LEFT, command=lanzar_lexico)
 compilar_menu.add_command(label=" Análisis Sintáctico", image=img_sintatico, compound=tk.LEFT, command=lanzar_sintactico)
 compilar_menu.add_command(label=" Análisis Semántico", image=img_semantico, compound=tk.LEFT, command=lanzar_semantico)
 compilar_menu.add_command(label=" Intermedio", compound=tk.LEFT, command=lambda: lanzar_fase("intermedio"))
 compilar_menu.add_command(label=" Ejecutar", image=img_play, compound=tk.LEFT, command=lambda: lanzar_fase("ejecutar"))
 compilar_btn.config(menu=compilar_menu)
-compilar_btn.pack(side=tk.LEFT, padx=5)
 
-# Botones Rápidos en Barra Superior (Como en tu foto)
-def crear_btn_sup(texto, icono, comando):
-    tk.Button(barra_superior, text=texto, image=icono, compound=tk.LEFT, bg=COLOR_BARRA, relief=tk.FLAT, command=comando, padx=10).pack(side=tk.LEFT)
+tk.Frame(root, bg=P["borde"], height=1).pack(side=tk.TOP, fill=tk.X)
 
-crear_btn_sup("Léxico", img_lexico, lanzar_lexico)
-crear_btn_sup("Sintáctico", img_sintatico, lanzar_sintactico)
-crear_btn_sup("Semántico", img_semantico, lanzar_semantico)
-crear_btn_sup("Intermedio", None, lambda: lanzar_fase("intermedio"))
-tk.Button(barra_superior, text=" Ejecutar", image=img_play, compound=tk.LEFT, bg=COLOR_BARRA, relief=tk.FLAT, font=('Segoe UI', 10), command=lambda: lanzar_fase("ejecutar"), padx=15).pack(side=tk.LEFT)
-
-# BARRA DE ACCESO RÁPIDO 
-barra_herramientas = tk.Frame(root, bg=COLOR_EDITOR, height=35)
+# ---- Fila 2: barra de herramientas agrupada (archivo | fases | ejecutar) ----
+barra_herramientas = tk.Frame(root, bg=P["superficie"], height=50)
 barra_herramientas.pack(side=tk.TOP, fill=tk.X)
 barra_herramientas.pack_propagate(False)
 
-def crear_btn_herr(img, cmd):
-    tk.Button(barra_herramientas, image=img, bg=COLOR_EDITOR, activebackground=COLOR_BARRA, relief=tk.FLAT, command=cmd).pack(side=tk.LEFT, padx=2, pady=2)
+zona_botones = tk.Frame(barra_herramientas, bg=P["superficie"])
+zona_botones.pack(fill=tk.BOTH, expand=True, padx=12)
 
-crear_btn_herr(img_nuevo, lambda: agregar_pestana())
-crear_btn_herr(img_abrir, abrir_archivo_flujo)
-crear_btn_herr(img_guardar, lambda: guardar_simple())
-crear_btn_herr(img_guardarComo, lambda: guardar_como())
-crear_btn_herr(img_salir, cerrar_pestana_actual)
-tk.Frame(barra_herramientas, width=1, bg=COLOR_BARRA).pack(side=tk.LEFT, fill=tk.Y, padx=8, pady=5)
-crear_btn_herr(img_lexico, lanzar_lexico)
-crear_btn_herr(img_sintatico, lanzar_sintactico)
-crear_btn_herr(img_semantico, lanzar_semantico)
-tk.Frame(barra_herramientas, width=1, bg=COLOR_BARRA).pack(side=tk.LEFT, fill=tk.Y, padx=8, pady=5)
-tk.Button(barra_herramientas, image=img_play, bg=COLOR_EDITOR,activebackground=COLOR_BARRA, 
-          bd=0, 
-          relief=tk.FLAT, command=lambda: lanzar_fase("ejecutar")).pack(side=tk.LEFT, padx=5)
+# Grupo 1: archivo (solo iconos, con ayuda al pasar el mouse)
+for icono, comando, ayuda in (
+    (img_nuevo, lambda: agregar_pestana(), "Nuevo"),
+    (img_abrir, abrir_archivo_flujo, "Abrir"),
+    (img_guardar, lambda: guardar_simple(), "Guardar"),
+    (img_guardarComo, lambda: guardar_como(), "Guardar como..."),
+    (img_salir, cerrar_pestana_actual, "Cerrar pestaña"),
+):
+    crear_boton(zona_botones, "", icono, comando, ayuda).pack(side=tk.LEFT, padx=1, pady=7)
+
+crear_separador(zona_botones)
+
+# Grupo 2: fases del compilador
+crear_boton(zona_botones, "Léxico", img_lexico, lanzar_lexico, "Análisis léxico").pack(side=tk.LEFT, padx=2, pady=7)
+crear_boton(zona_botones, "Sintáctico", img_sintatico, lanzar_sintactico, "Análisis sintáctico").pack(side=tk.LEFT, padx=2, pady=7)
+crear_boton(zona_botones, "Semántico", img_semantico, lanzar_semantico, "Análisis semántico").pack(side=tk.LEFT, padx=2, pady=7)
+crear_boton(zona_botones, "Intermedio", None, lambda: lanzar_fase("intermedio"), "Código intermedio").pack(side=tk.LEFT, padx=2, pady=7)
+
+# Acción principal, a la derecha y con color de acento
+crear_boton(zona_botones, "Ejecutar", img_play_principal, lambda: lanzar_fase("ejecutar"), "Ejecutar el programa",
+            principal=True).pack(side=tk.RIGHT, padx=2, pady=8)
+
+tk.Frame(root, bg=P["borde"], height=1).pack(side=tk.TOP, fill=tk.X)
 
 # ==========================================
 # 5. ESTRUCTURA DE PANELES
 # ==========================================
-panel_vertical = tk.PanedWindow(root, orient=tk.VERTICAL, bg=COLOR_FONDO, sashwidth=6)
+panel_vertical = tk.PanedWindow(root, orient=tk.VERTICAL, bg=COLOR_FONDO, sashwidth=5, sashrelief=tk.FLAT, bd=0)
 panel_vertical.pack(fill=tk.BOTH, expand=True)
 
-panel_horizontal = tk.PanedWindow(panel_vertical, orient=tk.HORIZONTAL, bg=COLOR_FONDO, sashwidth=6)
-panel_vertical.add(panel_horizontal, height=500)
+panel_horizontal = tk.PanedWindow(panel_vertical, orient=tk.HORIZONTAL, bg=COLOR_FONDO, sashwidth=5, sashrelief=tk.FLAT, bd=0)
+panel_vertical.add(panel_horizontal, height=470, padx=8, pady=4)
 
 notebook_editor = ttk.Notebook(panel_horizontal)
-panel_horizontal.add(notebook_editor, width=750)
+panel_horizontal.add(notebook_editor, width=760)
 
 # Panel Derecho
 resultados_frame = tk.Frame(panel_horizontal, bg=COLOR_FONDO)
-panel_horizontal.add(resultados_frame, width=350)
+panel_horizontal.add(resultados_frame, width=380)
 tabs_resultados = ttk.Notebook(resultados_frame)
 tabs_resultados.pack(fill=tk.BOTH, expand=True)
 
@@ -461,7 +556,7 @@ tree_ast_semantico.heading("Valor", text="Valor")
 tree_ast_semantico.heading("Atrib", text="Atributos (H/S)")
 tree_ast_semantico.heading("Pos", text="Fila:Col")
 tree_ast_semantico.column("#0", width=300)
-tree_ast_semantico.column("Tipo", width=60, anchor="center", stretch=False)
+tree_ast_semantico.column("Tipo", width=95, anchor="center", stretch=False)
 tree_ast_semantico.column("Valor", width=70, anchor="center", stretch=False)
 tree_ast_semantico.column("Atrib", width=150, anchor="center", stretch=False)
 tree_ast_semantico.column("Pos", width=70, anchor="center", stretch=False)
@@ -475,18 +570,20 @@ tree_ast_semantico.configure(yscrollcommand=scroll_ast_sem.set)
 frame_tabla_simbolos = tk.Frame(tabs_resultados, bg=COLOR_EDITOR)
 tabs_resultados.add(frame_tabla_simbolos, text="Tabla Símbolos")
 
-tabla_simbolos_gui = ttk.Treeview(frame_tabla_simbolos, columns=("Nombre", "Tipo", "Línea", "Offset", "Valor"), show='headings')
+tabla_simbolos_gui = ttk.Treeview(frame_tabla_simbolos, columns=("Nombre", "Tipo", "Offset", "Línea"), show='headings')
 tabla_simbolos_gui.heading("Nombre", text="Identificador")
 tabla_simbolos_gui.heading("Tipo", text="Tipo Dato")
-tabla_simbolos_gui.heading("Línea", text="Línea")
-tabla_simbolos_gui.heading("Offset", text="Memoria ")
+tabla_simbolos_gui.heading("Offset", text="Memoria")
+tabla_simbolos_gui.heading("Línea", text="Líneas donde aparece")
+tabla_simbolos_gui.column("Nombre", width=110, stretch=False)
+tabla_simbolos_gui.column("Tipo", width=80, stretch=False)
+tabla_simbolos_gui.column("Offset", width=80, stretch=False)
+tabla_simbolos_gui.column("Línea", width=200, minwidth=120, stretch=False)   # FunCompilacion la ajusta a su contenido
 
-tabla_simbolos_gui.column("Nombre", width=110)
-tabla_simbolos_gui.column("Tipo", width=80)
-tabla_simbolos_gui.column("Línea", width=60)
-tabla_simbolos_gui.column("Offset", width=90)
-tabla_simbolos_gui.heading("Valor", text="Valor actual")
-tabla_simbolos_gui.column("Valor", width=90)
+# Barra horizontal: si hay muchas líneas, la tabla se desplaza en vez de cortar el texto
+scroll_simbolos_x = ttk.Scrollbar(frame_tabla_simbolos, orient="horizontal", command=tabla_simbolos_gui.xview)
+tabla_simbolos_gui.configure(xscrollcommand=scroll_simbolos_x.set)
+scroll_simbolos_x.pack(side=tk.BOTTOM, fill=tk.X)
 tabla_simbolos_gui.pack(fill=tk.BOTH, expand=True)
 
 #Pestañas sin funciones todavia
@@ -507,23 +604,26 @@ tabla_tokens.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 scroll_tokens = ttk.Scrollbar(frame_lexico, orient="vertical", command=tabla_tokens.yview)
 scroll_tokens.pack(side=tk.RIGHT, fill=tk.Y)
 tabla_tokens.configure(yscrollcommand=scroll_tokens.set)
+tema.configurar_etiquetas_codigo(tabla_tokens, P)   # la tabla léxica usa los mismos colores del editor
 
 # Panel Inferior
 frame_inferior = tk.Frame(panel_vertical, bg=COLOR_FONDO)
-panel_vertical.add(frame_inferior, height=200)
+panel_vertical.add(frame_inferior, height=190, padx=8, pady=4)
 tabs_consola = ttk.Notebook(frame_inferior)
 tabs_consola.pack(fill=tk.BOTH, expand=True)
 
 #Errores lexicos
 frame_err_lex = tk.Frame(tabs_consola, bg=COLOR_EDITOR)
 tabs_consola.add(frame_err_lex, text="Errores Léxicos", image=img_errores, compound=tk.LEFT)
-consola_errores_lexicos = tk.Text(frame_err_lex, bg="#2E3440", fg="#FF5555", font=('Consolas', 10))
+consola_errores_lexicos = tk.Text(frame_err_lex, bg=P["editor"], fg=P["error"], insertbackground=P["texto"], selectbackground=P["seleccion"],
+                                    borderwidth=0, highlightthickness=0, padx=12, pady=8, font=('Consolas', 10))
 consola_errores_lexicos.pack(fill=tk.BOTH, expand=True)
 
 #Erores sintacticos
 frame_err_sin = tk.Frame(tabs_consola, bg=COLOR_EDITOR)
 tabs_consola.add(frame_err_sin, text="Errores Sintácticos", image=img_errores, compound=tk.LEFT)
-consola_errores_sintacticos = tk.Text(frame_err_sin, bg="#2E3440", fg="#FF5555", font=('Consolas', 10))
+consola_errores_sintacticos = tk.Text(frame_err_sin, bg=P["editor"], fg=P["error"], insertbackground=P["texto"], selectbackground=P["seleccion"],
+                                    borderwidth=0, highlightthickness=0, padx=12, pady=8, font=('Consolas', 10))
 consola_errores_sintacticos.pack(fill=tk.BOTH, expand=True)
 
 #Errores semanticos
@@ -546,15 +646,17 @@ consola_errores_semanticos.pack(fill=tk.BOTH, expand=True)
 frame_resultados = tk.Frame(tabs_consola, bg=COLOR_EDITOR)
 tabs_consola.add(frame_resultados, text="Resultados", image=img_resultado, compound=tk.LEFT)
 
-consola_traza = tk.Text(frame_resultados, bg="#2E3440", fg="#D8DEE9", font=('Consolas', 10), wrap="none")
+consola_traza = tk.Text(frame_resultados, bg=P["editor"], fg=P["texto"], insertbackground=P["texto"],
+                        selectbackground=P["seleccion"], borderwidth=0, highlightthickness=0, padx=12, pady=8,
+                        font=('Consolas', 10), wrap="none")
 scroll_traza = ttk.Scrollbar(frame_resultados, orient="vertical", command=consola_traza.yview)
 consola_traza.configure(yscrollcommand=scroll_traza.set)
 scroll_traza.pack(side=tk.RIGHT, fill=tk.Y)
 consola_traza.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
-consola_traza.tag_config("titulo", foreground="#88C0D0")
-consola_traza.tag_config("decl", foreground="#A3BE8C")
-consola_traza.tag_config("error", foreground="#FF5555")
-consola_traza.tag_config("normal", foreground="#D8DEE9")
+consola_traza.tag_config("titulo", foreground=P["acento"])
+consola_traza.tag_config("decl", foreground=P["ok"])
+consola_traza.tag_config("error", foreground=P["error"])
+consola_traza.tag_config("normal", foreground=P["texto"])
 
 # Doble clic en un error semántico -> el cursor salta a esa fila:columna del editor
 consola_errores_semanticos.bind("<Double-1>", ir_a_error)
@@ -598,18 +700,19 @@ def actualizar_estado_cursor(event=None):
 # 7. BARRA DE ESTADO (LINEAS Y COLUMNA)
 # ==========================================
 
-barra_estado = tk.Frame(root, bg=COLOR_EDITOR, height=25)
+barra_estado = tk.Frame(root, bg=P["fondo"], height=26)
 barra_estado.pack(side=tk.BOTTOM, fill=tk.X)
+tk.Frame(root, bg=P["borde"], height=1).pack(side=tk.BOTTOM, fill=tk.X)
 
 label_lineas = tk.Label(
     barra_estado,
     text="Líneas: 1 | Columna: 1",
-    bg=COLOR_EDITOR,
-    fg=COLOR_TEXTO,
+    bg=P["fondo"],
+    fg=P["texto_suave"],
     font=('Segoe UI', 9)
 )
 
-label_lineas.pack(side=tk.RIGHT, padx=10)
+label_lineas.pack(side=tk.RIGHT, padx=14)
 
 agregar_pestana("Archivo 1")
 root.mainloop()

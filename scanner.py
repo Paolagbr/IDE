@@ -11,8 +11,8 @@ class Scanner:
             'RESERVADA': 'color4',
             'OP_ARITMETICO': 'color5',
             'OP_LOG_REL': 'color6',   
-            'SIMBOLO': 'black',
-            'ASIGNACION': 'black',
+            'SIMBOLO': 'color12',
+            'ASIGNACION': 'color11',
             'ERROR': 'red'
         }
 
@@ -21,6 +21,24 @@ class Scanner:
                            'case', 'int', 'float', 
                            'main', 'cin', 'cout', 'then',
                            'until', 'true', 'false', 'bool'}
+    # Refinamiento del color según el lexema (para dar un color propio a cada cosa)
+    TIPOS_DATO = {'int', 'float', 'bool'}
+    ENTRADA_SALIDA = {'cin', 'cout'}
+    CONSTANTES = {'true', 'false'}
+    LOGICOS = {'&&', '||', '!'}
+
+    def color_de(self, tipo, valor):
+        if tipo == 'RESERVADA':
+            if valor in self.TIPOS_DATO:
+                return 'color7'
+            if valor in self.ENTRADA_SALIDA:
+                return 'color8'
+            if valor in self.CONSTANTES:
+                return 'color9'
+        elif tipo == 'OP_LOG_REL' and valor in self.LOGICOS:
+            return 'color10'
+        return self.COLORS.get(tipo, 'black')
+
     def analizar(self, codigo_fuente):
         import re
         tokens_para_tabla = []   
@@ -90,7 +108,7 @@ class Scanner:
                     token_info = {
                         'tipo': tipo_f, 'valor': valor_fusionado,
                         'linea': linea, 'col': columna,
-                        'color': self.COLORS.get(tipo_f, 'black')
+                        'color': self.color_de(tipo_f, valor_fusionado)
                     }
                     tokens_para_colores.append(token_info)
                     tokens_para_tabla.append(token_info)
@@ -126,7 +144,7 @@ class Scanner:
             token_info = {
                 'tipo': tipo_final, 'valor': value, 
                 'linea': linea, 'col': columna, 
-                'color': self.COLORS.get(tipo_final, 'black')
+                'color': self.color_de(tipo_final, value)
             }
 
             tokens_para_colores.append(token_info)
@@ -139,12 +157,19 @@ class Scanner:
 
             i += 1
     
+        # "<<" y ">>" (cout / cin) llegan como dos símbolos pegados: se pintan como entrada/salida
+        for a, b in zip(tokens_para_colores, tokens_para_colores[1:]):
+            if (a['valor'] in ('<', '>') and b['valor'] == a['valor']
+                    and a['linea'] == b['linea'] and b['col'] == a['col'] + 1):
+                a['color'] = b['color'] = 'color8'
+
         return tokens_para_tabla, tokens_para_colores
     #Colores para cada uno de los tokens
     def aplicar_colores(self, editor, tokens):
         import tkinter as tk
         
-        for tag in ["color1", "color2", "color3", "color4", "color5", "color6", "red"]:
+        for tag in ["color1", "color2", "color3", "color4", "color5", "color6", "color7",
+                    "color8", "color9", "color10", "color11", "color12", "red"]:
             editor.tag_remove(tag, "1.0", tk.END)
             
         for t in tokens:

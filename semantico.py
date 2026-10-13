@@ -53,8 +53,8 @@ class Symbol:
         return formatear_valor(self.value)
 
     def add_line(self, line):
-        """Registra una línea nueva sin repetir las existentes."""
-        if line is not None and line not in self.lines:
+        """Registra una aparición del identificador. Si aparece 2 veces en la misma línea, la línea se anota 2 veces."""
+        if line is not None:
             self.lines.append(line)
 
     def __repr__(self):
@@ -157,6 +157,17 @@ class SemanticAnalyzer:
         return []
 
     @staticmethod
+    def _nombre_corto(nodo):
+        et = str(nodo.node_type)
+        return et.split(":", 1)[1].strip() if et.startswith(("Literal", "Id_Token")) else "expresión"
+
+    def _coercionar(self, nodo, a_tipo, motivo, linea):
+        """Registra una coerción implícita (ensanchamiento int → float) sobre el valor de 'nodo'."""
+        nodo.coerce_a = a_tipo
+        self.log(self._linea(nodo, linea), getattr(nodo, 'col', None), "COERCIÓN",
+                 f"{self._nombre_corto(nodo)} : {nodo.data_type} → {a_tipo}  ({motivo})")
+
+    @staticmethod
     def valor_de(nodo):
         v = getattr(nodo, 'valor_calc', None)
         return UNK if v is None else v
@@ -235,6 +246,7 @@ class SemanticAnalyzer:
                                    lin_h, col_h, len(nombre), h)
                     self.log(lin_h, col_h, "DECLARACIÓN", f"{nombre} : {tipo_var}  → INSERTAR en tabla → ya existe  ✗ ERROR (duplicada)")
                     h.duplicado = True      # no se vuelve a dibujar en el árbol
+                    self.symbol_table.add_reference(nombre, lin_h)   # pero sí cuenta como aparición en la tabla
                 else:
                     off = self.symbol_table.lookup(nombre).offset
                     self.log(lin_h, col_h, "DECLARACIÓN", f"{nombre} : {tipo_var}  → INSERTAR en tabla (offset {off})")
@@ -260,12 +272,20 @@ class SemanticAnalyzer:
                 if tipo_var and tipo_exp and tipo_exp != 'error':
                     if tipo_var != tipo_exp and not (tipo_var == 'float' and tipo_exp == 'int'):
                         self.log(linea, col, "ASIGNACIÓN", f"{nombre} ({tipo_var}) := {tipo_exp}  → COMPARAR tipos → ✗ ERROR incompatibles")
-                        self.add_error(f"No se puede asignar un valor '{tipo_exp}' a la variable '{nombre}' de tipo '{tipo_var}'.",
+                        if tipo_var == 'int' and tipo_exp == 'float':
+                            explic = " Un float no se convierte a int de forma implícita (pérdida de precisión)."
+                        elif 'bool' in (tipo_var, tipo_exp):
+                            explic = " Los tipos bool y numérico no son coercibles entre sí."
+                        else:
+                            explic = ""
+                        self.add_error(f"No se puede asignar un valor '{tipo_exp}' a la variable '{nombre}' de tipo '{tipo_var}'.{explic}",
                                        linea, col, len(nombre), nodo)
                         self._anotar(nodo, 'error')  # Propagar error si los tipos chocan
                     else:
                         nota = "  (int → float permitido)" if tipo_var != tipo_exp else ""
                         self.log(linea, col, "ASIGNACIÓN", f"{nombre} ({tipo_var}) := {tipo_exp}  → COMPARAR tipos → OK{nota}")
+                        if tipo_var == 'float' and tipo_exp == 'int':
+                            self._coercionar(h, 'float', f"se guarda en '{nombre}', que es float", linea)
                         if val_exp is not UNK and tipo_var == 'float' and not isinstance(val_exp, bool):
                             val_exp = float(val_exp)
                         nuevo = val_exp
@@ -460,6 +480,10 @@ class SemanticAnalyzer:
                 resultado = 'error'
             else:
                 resultado = 'float' if 'float' in tipos else 'int'
+                if resultado == 'float':
+                    for h, t in zip(nodo.children, tipos):
+                        if t == 'int':
+                            self._coercionar(h, 'float', f"el otro operando de '{op}' es float", linea)
                 detalle = ""
                 if len(vals) == 2 and all(v is not UNK for v in vals):
                     valor = self._calcular(op, vals[0], vals[1], resultado, linea, col, nodo)
@@ -473,6 +497,10 @@ class SemanticAnalyzer:
             if 'error' in tipos:
                 resultado = 'error'
             else:
+                if len(tipos) == 2 and set(tipos) == {'int', 'float'}:
+                    for h, t in zip(nodo.children, tipos):
+                        if t == 'int':
+                            self._coercionar(h, 'float', f"se compara con un float usando '{op}'", linea)
                 if len(tipos) == 2 and tipos[0] != tipos[1] and not (tipos[0] in NUMERICOS and tipos[1] in NUMERICOS):
                     self.add_error(f"Incompatibilidad de tipos en '{op}': '{tipos[0]}' y '{tipos[1]}'.", linea, col, len(op), nodo)
                 elif len(vals) == 2 and all(v is not UNK for v in vals):
