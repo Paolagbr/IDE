@@ -1,7 +1,4 @@
 # semantico.py
-# Analizador Semántico y Tabla de Símbolos para el Compilador.
-# Trabaja sobre el AST real de parser_sintactico.py (nodos con etiquetas como
-# "Decl_Variable (int)", "Nodo_Asignar (id: x)", "Op_Aritmetico: +", "Literal: 10"...).
 import re
 import math
 
@@ -9,7 +6,6 @@ NUMERICOS = ('int', 'float')
 
 
 class _Desconocido:
-    """Valor que no se puede conocer al compilar (viene de cin, de un ciclo, etc.)."""
     def __repr__(self):
         return '?'
     __str__ = __repr__
@@ -19,7 +15,6 @@ UNK = _Desconocido()
 
 
 def formatear_valor(v):
-    """Texto de un valor para mostrarlo en la interfaz ('' si no aplica, '?' si se desconoce)."""
     if v is None:
         return ''
     if v is UNK:
@@ -34,14 +29,13 @@ def formatear_valor(v):
 
 
 class Symbol:
-    """Representa una entrada en la Tabla de Símbolos."""
     def __init__(self, name, data_type, line, offset=0, col=None):
-        self.name = name           # Nombre de la variable
-        self.data_type = data_type # Tipo: 'int', 'float', 'bool'
-        self.lines = [line] if line is not None else []        # Línea de declaración y de uso
-        self.col = col             # Columna de la declaración
-        self.offset = offset       # Dirección / Desplazamiento de memoria
-        self.value = UNK           # Último valor conocido (se va "arrastrando" en el recorrido)
+        self.name = name           
+        self.data_type = data_type 
+        self.lines = [line] if line is not None else []        
+        self.col = col             
+        self.offset = offset      
+        self.value = UNK           
 
     @property
     def line(self):
@@ -53,7 +47,6 @@ class Symbol:
         return formatear_valor(self.value)
 
     def add_line(self, line):
-        """Registra una aparición del identificador. Si aparece 2 veces en la misma línea, la línea se anota 2 veces."""
         if line is not None:
             self.lines.append(line)
 
@@ -62,13 +55,11 @@ class Symbol:
 
 
 class SymbolTable:
-    """Tabla de Símbolos basada en un diccionario."""
     def __init__(self):
         self.symbols = {}
         self.current_offset = 0
 
     def insert(self, name, data_type, line, col=None):
-        """Inserta una variable. Retorna (True, None) o (False, mensaje_error)."""
         if name in self.symbols:
             return False, f"Error semántico [Línea {line}]: Declaración duplicada de la variable '{name}'."
 
@@ -84,15 +75,11 @@ class SymbolTable:
         return list(self.symbols.values())
 
     def add_reference(self, name, line):
-        """Registra una nueva aparición de una variable ya declarada."""
         sym = self.lookup(name)
         if sym:
             sym.add_line(line)
 
 
-# Marca de atributo que se agrega a cada línea de la traza:
-#   H = HEREDADO   (baja desde el padre / el entorno hacia el nodo)
-#   S = SINTETIZADO (sube desde los hijos hacia el nodo)
 SUFIJO_ATRIBUTO = {
     "DECLARACIÓN": "  [tipo: H]",
     "LITERAL":     "  [tipo, valor: S]",
@@ -103,13 +90,12 @@ SUFIJO_ATRIBUTO = {
 
 
 class SemanticAnalyzer:
-    """Recorre y anota el AST: tipos, valores conocidos, tabla de símbolos y errores."""
     def __init__(self):
         self.symbol_table = SymbolTable()
-        self.errors = []        # Textos "Error semántico [Línea X, Col Y]: ..."
-        self.error_info = []    # Lo mismo, pero estructurado: {'linea','col','largo','msg'}
-        self.trace = []         # Bitácora paso a paso de la relación AST <-> tabla de símbolos
-        self.valores = {}       # { nombre: valor conocido }  (si falta, el valor se desconoce)
+        self.errors = []        
+        self.error_info = []   
+        self.trace = []         
+        self.valores = {}  
 
     # ---------- utilidades ----------
     def log(self, linea, col, fase, texto):
@@ -141,13 +127,12 @@ class SemanticAnalyzer:
 
     @staticmethod
     def _atributos_de(et):
-        """Clasifica los atributos de cada nodo del AST en heredados (H) y sintetizados (S)."""
         if et.startswith("Raiz_Programa"):
-            return [("TS", "H")]                          # la tabla de símbolos baja desde la raíz
+            return [("TS", "H")]                         
         if et.startswith("Decl_Variable"):
-            return [("tipo", "S")]                        # sale del token int / float / bool
+            return [("tipo", "S")]                      
         if et.startswith(("Nodo_Asignar", "Nodo_Modificar")):
-            return [("tipo", "H"), ("valor", "S")]        # tipo del destino: viene de la TS
+            return [("tipo", "H"), ("valor", "S")]       
         if et in ("Eval_Condicion", "Condicion_Ciclo", "Condicion_Termino"):
             return [("tipo", "S"), ("valor", "S")]
         if et == "Exp_Impresion":
@@ -162,7 +147,6 @@ class SemanticAnalyzer:
         return et.split(":", 1)[1].strip() if et.startswith(("Literal", "Id_Token")) else "expresión"
 
     def _coercionar(self, nodo, a_tipo, motivo, linea):
-        """Registra una coerción implícita (ensanchamiento int → float) sobre el valor de 'nodo'."""
         nodo.coerce_a = a_tipo
         self.log(self._linea(nodo, linea), getattr(nodo, 'col', None), "COERCIÓN",
                  f"{self._nombre_corto(nodo)} : {nodo.data_type} → {a_tipo}  ({motivo})")
@@ -180,7 +164,6 @@ class SemanticAnalyzer:
         return lin
 
     def _declarada(self, nombre, linea, col=None, nodo=None):
-        """USO de un identificador: BUSCAR en la tabla y devolver su tipo."""
         sym = self.symbol_table.lookup(nombre)
         if sym is None:
             self.log(linea, col, "USO", f"{nombre}  → BUSCAR en tabla → NO ENCONTRADO  ✗ ERROR")
@@ -245,15 +228,14 @@ class SemanticAnalyzer:
                     self.add_error(f"Declaración duplicada de la variable '{nombre}': ya fue declarada {donde}{cambio}.",
                                    lin_h, col_h, len(nombre), h)
                     self.log(lin_h, col_h, "DECLARACIÓN", f"{nombre} : {tipo_var}  → INSERTAR en tabla → ya existe  ✗ ERROR (duplicada)")
-                    h.duplicado = True      # no se vuelve a dibujar en el árbol
-                    self.symbol_table.add_reference(nombre, lin_h)   # pero sí cuenta como aparición en la tabla
+                    h.duplicado = True      
+                    self.symbol_table.add_reference(nombre, lin_h)  
                 else:
                     off = self.symbol_table.lookup(nombre).offset
                     self.log(lin_h, col_h, "DECLARACIÓN", f"{nombre} : {tipo_var}  → INSERTAR en tabla (offset {off})")
                     self.valores.pop(nombre, None)
                 self._anotar(h, tipo_var)
-                h.atributos = [("tipo", "H")]       # int x, y  →  x.tipo = y.tipo = Decl_Variable.tipo
-            # una variable duplicada aparece una sola vez en el árbol
+                h.atributos = [("tipo", "H")]       
             nodo.children[:] = [h for h in nodo.children if not getattr(h, 'duplicado', False)]
             if not nodo.children:
                 nodo.duplicado = True
@@ -262,7 +244,6 @@ class SemanticAnalyzer:
             nombre = self._nombre_en_etiqueta(et)
             tipo_var = self._declarada(nombre, linea, col, nodo) if nombre else None
 
-            # Si la variable no está declarada, marcar el nodo explícitamente como 'error'
             self._anotar(nodo, tipo_var if tipo_var else 'error')
 
             nuevo = UNK

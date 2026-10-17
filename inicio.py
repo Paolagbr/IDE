@@ -306,7 +306,6 @@ def agregar_pestana(nombre="Nuevo", contenido="", ruta=None):
         editor_text.bind("<ISO_Left_Tab>", lambda e: indentacion.shift_tab(editor_text))
     except tk.TclError:
         pass
-    # Al terminar de escribir  }  end  else  until  la línea se alinea sola
     editor_text.bind("<KeyRelease>",
                      lambda e: indentacion.reducir_si_corresponde(editor_text) if e.char in ("}", "d", "e", "l") else None,
                      add="+")
@@ -314,11 +313,8 @@ def agregar_pestana(nombre="Nuevo", contenido="", ruta=None):
     ejecutar_resaltado_rapido(editor_text)
 # ==========================================
 # 3.1 PUENTE ENTRE LOS BOTONES Y FunCompilacion
-#     (le pasan a cada fase el editor / la ruta de la pestaña activa)
 # ==========================================
 def obtener_ruta_actual():
-    """Ruta del archivo de la pestaña activa. Si no se ha guardado nunca
-    pide 'Guardar como'; si tiene cambios sin guardar los guarda primero."""
     id_p = notebook_editor.select()
     if not id_p:
         return None
@@ -339,7 +335,6 @@ def lanzar_sintactico():
 
 
 def ir_a_error(event):
-    """Doble clic sobre un error: lleva el cursor del editor a la fila:columna del error."""
     fila_sel = consola_errores_semanticos.focus()
     if not fila_sel:
         return
@@ -354,7 +349,6 @@ def ir_a_error(event):
 
 
 def lanzar_semantico():
-    # Pasa el editor actual y los 3 widgets requeridos a FunCompilacion
     FunCompilacion.analisis_semantico(
         obtener_editor_actual(), 
         tree_ast_semantico, 
@@ -362,7 +356,6 @@ def lanzar_semantico():
         consola_errores_semanticos,
         consola_traza
     )
-    # Seleccionar las pestañas correspondientes para mostrar el resultado al usuario
     tabs_resultados.select(frame_semantico)
     tabs_consola.select(frame_err_sem)
 
@@ -373,13 +366,9 @@ def lanzar_fase(fase):
         FunCompilacion.ejecutar_fase(fase, obtener_ruta_actual())
 
 # ==========================================
-# 4. (el diseño de menús y barras está justo debajo)
-# ==========================================
-# ==========================================
 # 4. MENÚS Y BARRAS (DISEÑO MODERNO)
 # ==========================================
 class Tooltip:
-    """Globito de ayuda para los botones que solo tienen icono."""
     def __init__(self, widget, texto):
         self.widget, self.texto, self.ventana = widget, texto, None
         widget.bind("<Enter>", self.mostrar, add="+")
@@ -409,7 +398,6 @@ def aplicar_hover(boton, normal, hover):
 
 
 def crear_boton(parent, texto, icono, comando, ayuda=None, principal=False):
-    """Botón plano con hover. principal=True lo pinta con el color de acento."""
     if principal:
         normal, hover, fg = P["acento_boton"], P["acento_boton_hover"], P["acento_boton_texto"]
     else:
@@ -477,7 +465,6 @@ compilar_btn.config(menu=compilar_menu)
 
 tk.Frame(root, bg=P["borde"], height=1).pack(side=tk.TOP, fill=tk.X)
 
-# ---- Fila 2: barra de herramientas agrupada (archivo | fases | ejecutar) ----
 barra_herramientas = tk.Frame(root, bg=P["superficie"], height=50)
 barra_herramientas.pack(side=tk.TOP, fill=tk.X)
 barra_herramientas.pack_propagate(False)
@@ -485,7 +472,6 @@ barra_herramientas.pack_propagate(False)
 zona_botones = tk.Frame(barra_herramientas, bg=P["superficie"])
 zona_botones.pack(fill=tk.BOTH, expand=True, padx=12)
 
-# Grupo 1: archivo (solo iconos, con ayuda al pasar el mouse)
 for icono, comando, ayuda in (
     (img_nuevo, lambda: agregar_pestana(), "Nuevo"),
     (img_abrir, abrir_archivo_flujo, "Abrir"),
@@ -503,7 +489,6 @@ crear_boton(zona_botones, "Sintáctico", img_sintatico, lanzar_sintactico, "Aná
 crear_boton(zona_botones, "Semántico", img_semantico, lanzar_semantico, "Análisis semántico").pack(side=tk.LEFT, padx=2, pady=7)
 crear_boton(zona_botones, "Intermedio", None, lambda: lanzar_fase("intermedio"), "Código intermedio").pack(side=tk.LEFT, padx=2, pady=7)
 
-# Acción principal, a la derecha y con color de acento
 crear_boton(zona_botones, "Ejecutar", img_play_principal, lambda: lanzar_fase("ejecutar"), "Ejecutar el programa",
             principal=True).pack(side=tk.RIGHT, padx=2, pady=8)
 
@@ -578,7 +563,7 @@ tabla_simbolos_gui.heading("Línea", text="Líneas donde aparece")
 tabla_simbolos_gui.column("Nombre", width=110, stretch=False)
 tabla_simbolos_gui.column("Tipo", width=80, stretch=False)
 tabla_simbolos_gui.column("Offset", width=80, stretch=False)
-tabla_simbolos_gui.column("Línea", width=200, minwidth=120, stretch=False)   # FunCompilacion la ajusta a su contenido
+tabla_simbolos_gui.column("Línea", width=200, minwidth=120, stretch=False)   
 
 # Barra horizontal: si hay muchas líneas, la tabla se desplaza en vez de cortar el texto
 scroll_simbolos_x = ttk.Scrollbar(frame_tabla_simbolos, orient="horizontal", command=tabla_simbolos_gui.xview)
@@ -604,7 +589,7 @@ tabla_tokens.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 scroll_tokens = ttk.Scrollbar(frame_lexico, orient="vertical", command=tabla_tokens.yview)
 scroll_tokens.pack(side=tk.RIGHT, fill=tk.Y)
 tabla_tokens.configure(yscrollcommand=scroll_tokens.set)
-tema.configurar_etiquetas_codigo(tabla_tokens, P)   # la tabla léxica usa los mismos colores del editor
+tema.configurar_etiquetas_codigo(tabla_tokens, P)  
 
 # Panel Inferior
 frame_inferior = tk.Frame(panel_vertical, bg=COLOR_FONDO)
@@ -658,7 +643,6 @@ consola_traza.tag_config("decl", foreground=P["ok"])
 consola_traza.tag_config("error", foreground=P["error"])
 consola_traza.tag_config("normal", foreground=P["texto"])
 
-# Doble clic en un error semántico -> el cursor salta a esa fila:columna del editor
 consola_errores_semanticos.bind("<Double-1>", ir_a_error)
 # ==========================================
 # 6. FUNCIONES DE APOYO

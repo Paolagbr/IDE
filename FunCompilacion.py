@@ -6,7 +6,6 @@ import subprocess
 import tkinter as tk
 from tkinter import messagebox
 
-# Módulos de tu compilador
 from scanner import Scanner
 from parser_sintactico import AnalizadorSintactico
 from semantico import SemanticAnalyzer, formatear_valor
@@ -16,7 +15,6 @@ CARPETA = os.path.dirname(os.path.abspath(__file__))
 
 
 def ejecutar_fase(fase, archivo):
-    """archivo = ruta del archivo YA guardado de la pestaña activa."""
     if not archivo:
         messagebox.showwarning(
             "Aviso",
@@ -41,13 +39,7 @@ def ejecutar_fase(fase, archivo):
 
 # ---- funciones llamadas por botones ----
 
-
-# ---------------------------------------------------------------
-# Marcas de error en el editor (subrayado rojo, como en Visual Studio)
-# ---------------------------------------------------------------
 def marcar_errores(editor, errores):
-    """errores: lista de (fila, columna, largo). largo=None -> se calcula con la palabra bajo la marca.
-    Pasa una lista vacía para limpiar las marcas."""
     P = tema.paleta()
     try:
         editor.tag_config("err_marca", underline=True, underlinefg=P["error"], background=P["error_fondo"])
@@ -59,7 +51,7 @@ def marcar_errores(editor, errores):
         try:
             fila, col = int(fila), int(col)
         except (TypeError, ValueError):
-            continue                      # p. ej. errores al final del archivo ("EOF")
+            continue                      
         ini = f"{fila}.{col - 1}"
         if not largo:
             resto = editor.get(ini, f"{fila}.end")
@@ -70,7 +62,6 @@ def marcar_errores(editor, errores):
 
 
 def _categoria(nodo):
-    """Clasifica el nodo para pintarlo de un color según su papel en el árbol."""
     t = str(nodo.tipo)
     if (getattr(nodo, 'tiene_error', False) or getattr(nodo, 'data_type', None) == 'error'
             or t in ("ERROR_SINTACTICO", "Errores_Sintacticos") or t.startswith("Token_Omitido")):
@@ -103,7 +94,6 @@ def _configurar_etiquetas_arbol(arbol):
 
 
 def _atributos(nodo):
-    """Texto de la columna Atributos: 'tipo (H), valor (S)'."""
     return ", ".join(f"{n} ({c})" for n, c in getattr(nodo, 'atributos', []))
 
 
@@ -219,7 +209,6 @@ def analisis_semantico(editor, tree_ast_widget, tabla_simbolos_widget, consola_e
     raiz_ast = parser.parsear()
     completar_posiciones(raiz_ast)
 
-    # Solo se detiene si no hay nada que analizar; con errores el árbol se muestra completo y los errores se marcan
     if not raiz_ast:
         messagebox.showerror("Análisis Semántico", "El programa está vacío.")
         return
@@ -292,7 +281,7 @@ def analisis_semantico(editor, tree_ast_widget, tabla_simbolos_widget, consola_e
             texto_nodo += f" : '{nodo.value}'"
         tipo = nodo.data_type or ""
         if getattr(nodo, 'coerce_a', None):
-            tipo += f" → {nodo.coerce_a}"        # coerción implícita, ej. "int → float"
+            tipo += f" → {nodo.coerce_a}"        
         valor = formatear_valor(nodo.valor_calc)
         etiquetas = (_categoria(nodo),)
 
