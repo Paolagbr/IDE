@@ -1,0 +1,39 @@
+// Código intermedio de tres direcciones  |  programa fuente: Ejer4_G10
+    read n
+    num = 2
+L1:
+    t1 = num <= n
+    if_false t1 goto L2
+    suma = 1
+    divisor = 2
+L3:
+    t2 = divisor * divisor
+    t3 = t2 <= num
+    if_false t3 goto L4
+    t4 = num / divisor
+    cociente = t4
+    t5 = cociente * divisor
+    t6 = num - t5
+    residuo = t6
+    t7 = residuo == 0
+    if_false t7 goto L5
+    t8 = suma + divisor
+    suma = t8
+    t9 = divisor != cociente
+    if_false t9 goto L6
+    t10 = suma + cociente
+    suma = t10
+L6:
+L5:
+    t11 = divisor + 1
+    divisor = t11
+    goto L3
+L4:
+    t12 = suma == num
+    if_false t12 goto L7
+    write num
+L7:
+    t13 = num + 1
+    num = t13
+    goto L1
+L2:

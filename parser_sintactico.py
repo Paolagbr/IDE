@@ -338,6 +338,7 @@ class AnalizadorSintactico:
             nodo.agregar_hijo(nodo_t)
             if self.token_actual and self.token_actual['valor'] == ';':
                 self.consumir("SIMBOLO", ";")   # el ';' final es opcional
+            nodo.forma = "until"    # repite HASTA que la condición sea verdadera
             return nodo
 
         # --- forma do ... while (condicion); ---
@@ -359,6 +360,7 @@ class AnalizadorSintactico:
 
         self.consumir("SIMBOLO", ";")
 
+        nodo.forma = "while"        # repite MIENTRAS la condición sea verdadera
         return nodo
     def sent_in(self):
         nodo = NodoAST("Stream_Entrada (cin)")

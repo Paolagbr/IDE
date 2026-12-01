@@ -1,0 +1,10 @@
+// Código intermedio de tres direcciones  |  programa fuente: Ejer1_G10
+    read base
+    read altura
+    t1 = base + altura
+    t2 = 2 * t1
+    perimetro = t2
+    t3 = base * altura
+    area = t3
+    write perimetro
+    write area

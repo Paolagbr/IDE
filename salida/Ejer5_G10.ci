@@ -1,0 +1,80 @@
+// Código intermedio de tres direcciones  |  programa fuente: Ejer5_G10
+    read p1
+    read p2
+    read p3
+    read p4
+    read p5
+    cant1 = 0
+    cant2 = 0
+    cant3 = 0
+    cant4 = 0
+    cant5 = 0
+    recaudacionTotal = 0.0
+    read clave
+    read cant
+L1:
+    t1 = 0 - 1
+    t2 = clave != t1
+    t3 = 0 - 1
+    t4 = cant != t3
+    t5 = t2 && t4
+    if_false t5 goto L2
+    importe = 0.0
+    t6 = clave == 1
+    if_false t6 goto L3
+    t7 = p1 * cant
+    importe = t7
+    t8 = cant1 + cant
+    cant1 = t8
+    goto L4
+L3:
+    t9 = clave == 2
+    if_false t9 goto L5
+    t10 = p2 * cant
+    importe = t10
+    t11 = cant2 + cant
+    cant2 = t11
+    goto L6
+L5:
+    t12 = clave == 3
+    if_false t12 goto L7
+    t13 = p3 * cant
+    importe = t13
+    t14 = cant3 + cant
+    cant3 = t14
+    goto L8
+L7:
+    t15 = clave == 4
+    if_false t15 goto L9
+    t16 = p4 * cant
+    importe = t16
+    t17 = cant4 + cant
+    cant4 = t17
+    goto L10
+L9:
+    t18 = clave == 5
+    if_false t18 goto L11
+    t19 = p5 * cant
+    importe = t19
+    t20 = cant5 + cant
+    cant5 = t20
+L11:
+L10:
+L8:
+L6:
+L4:
+    t21 = recaudacionTotal + importe
+    recaudacionTotal = t21
+    write clave
+    write cant
+    write importe
+    read clave
+    read cant
+    goto L1
+L2:
+    write cant1
+    write cant2
+    write cant3
+    write cant4
+    write cant5
+    write recaudacionTotal

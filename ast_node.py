@@ -25,6 +25,7 @@ class ASTNode:
         self.tiene_error = False    # True si el análisis marcó este nodo como erróneo
         self.atributos = []         # [(nombre, 'H' | 'S')]: heredado (H) o sintetizado (S)
         self.coerce_a = None        # tipo al que se convierte implícitamente el valor (ej. 'float')
+        self.forma = None           # en el nodo do: 'until' (repite hasta que sea verdadera) o 'while' (repite mientras sea verdadera)
 
     def add_child(self, child):
         if child is not None:
